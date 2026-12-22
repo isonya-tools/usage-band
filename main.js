@@ -323,7 +323,8 @@ const createWindow = () => {
 // ---- マウスオーバー時の透過 ------------------------------------------------
 
 // クリック透過中はマウスのイベントが安定して届かないので、カーソル位置を調べて判定する
-const FADE_MS = 800 // 消える・出るのにかける時間
+const FADE_OUT_MS = 200 // 消えるのにかける時間
+const FADE_IN_MS = 800 // 出るのにかける時間
 let hoverHidden = false
 let fadeTimer = null
 let opacity = 1
@@ -335,7 +336,7 @@ const fadeTo = target => {
   clearInterval(fadeTimer)
   const from = opacity
   const start = Date.now()
-  const ms = FADE_MS * Math.abs(target - from)
+  const ms = (target < from ? FADE_OUT_MS : FADE_IN_MS) * Math.abs(target - from)
   fadeTimer = setInterval(() => {
     if (!win || win.isDestroyed()) return clearInterval(fadeTimer)
     const t = ms ? Math.min(1, (Date.now() - start) / ms) : 1

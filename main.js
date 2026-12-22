@@ -32,6 +32,7 @@ const DEFAULTS = {
   pos: null, // { x, y, display: { x, y, width, height, scaleFactor } }
   width: BASE_W, // ウィンドウの幅。表示全体がこの幅に比例して拡大・縮小する
   margin: 12,
+  hideOnHover: true, // true: マウスを上に置くと完全に透明にする
   v: 4, // 設定の版
 }
 
@@ -319,6 +320,44 @@ const createWindow = () => {
   })
 }
 
+// ---- マウスオーバー時の透過 ------------------------------------------------
+
+// クリック透過中はマウスのイベントが安定して届かないので、カーソル位置を調べて判定する
+const FADE_MS = 800 // 消える・出るのにかける時間
+let hoverHidden = false
+let fadeTimer = null
+let opacity = 1
+let rs = null // 大きさを変えている途中の状態
+
+// CSS の透明化は透過ウィンドウでは前の描画が残るため、ウィンドウごと透明にする。
+// 途中で向きが変わっても、今の濃さから続ける
+const fadeTo = target => {
+  clearInterval(fadeTimer)
+  const from = opacity
+  const start = Date.now()
+  const ms = FADE_MS * Math.abs(target - from)
+  fadeTimer = setInterval(() => {
+    if (!win || win.isDestroyed()) return clearInterval(fadeTimer)
+    const t = ms ? Math.min(1, (Date.now() - start) / ms) : 1
+    opacity = from + (target - from) * t
+    win.setOpacity(opacity)
+    if (t === 1) clearInterval(fadeTimer)
+  }, 16)
+}
+
+const updateHover = () => {
+  if (!win || win.isDestroyed()) return
+  let hide = false
+  if (settings.hideOnHover && settings.visible && !rs) {
+    const p = screen.getCursorScreenPoint()
+    const b = win.getBounds()
+    hide = p.x >= b.x && p.x < b.x + b.width && p.y >= b.y && p.y < b.y + b.height
+  }
+  if (hide === hoverHidden) return
+  hoverHidden = hide
+  fadeTo(hide ? 0 : 1)
+}
+
 // ---- トレイメニュー -------------------------------------------------------
 
 const showMenu = () => {
@@ -386,6 +425,7 @@ const buildMenu = () => {
         refresh()
       },
     },
+    { label: 'マウスオーバー時に透過する', type: 'checkbox', checked: settings.hideOnHover, click: toggle('hideOnHover') },
     { type: 'separator' },
     {
       label: 'Windows 起動時に自動で起動',
@@ -427,7 +467,6 @@ if (!SHOT && !app.requestSingleInstanceLock()) {
 
   // 左右の端をつかんで大きさを変える(透過ウィンドウは OS の枠で変えられないため自前で処理)。
   // 幅に比例して、文字もバーも同じ比率で拡大・縮小する
-  let rs = null
   ipcMain.on('resize-start', (_e, edge) => {
     if (!win || lockedSize()) return
     const b = win.getBounds()
@@ -490,6 +529,7 @@ if (!SHOT && !app.requestSingleInstanceLock()) {
       }
     })
 
+    if (!SHOT) setInterval(updateHover, 100)
     setInterval(poll, 2000) // 実際に取りに行くのは POLL_MS ごと
     // 全画面アプリなどの後でも最前面を取り直す
     setInterval(() => {
